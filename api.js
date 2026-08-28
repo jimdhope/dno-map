@@ -5,13 +5,13 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// --- API keys / secrets (override via environment; defaults keep it working) ---
+// --- API keys / secrets (must be supplied via environment / .env / compose) ---
 const CONFIG = {
   NG_JWT: process.env.NG_JWT || '',
-  SPEN_API_KEY: process.env.SPEN_API_KEY || '82fa2cecba92fdde4d0697940a88c6fc48a09d39ed524fb97389585a',
-  UKPN_API_KEY: process.env.UKPN_API_KEY || '2c9950e65ea666191eee177b678c0dcf76eb2da9144ab787b868ba4f',
-  ENWL_API_KEY: process.env.ENWL_API_KEY || 'c00575b19d15588ef4f9a125be38145017d8f88a195fc6deba421895',
-  NPG_API_KEY: process.env.NPG_API_KEY || '50732e92bd402eac3b36b552a3f1175743c6854fb9cf7e43c2a63126',
+  SPEN_API_KEY: process.env.SPEN_API_KEY || '',
+  UKPN_API_KEY: process.env.UKPN_API_KEY || '',
+  ENWL_API_KEY: process.env.ENWL_API_KEY || '',
+  NPG_API_KEY: process.env.NPG_API_KEY || '',
 };
 
 app.use(cors());

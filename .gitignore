@@ -4,3 +4,5 @@ dno_areas_raw.geojson
 *.log
 .DS_Store
 .env
+.env.*
+!.env.example
