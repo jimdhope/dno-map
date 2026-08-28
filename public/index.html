@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UK Power Cut Map</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --surface: #16213e;
+    --surface-light: #1f2b47;
+    --text: #e4e4e4;
+    --text-muted: #8892a6;
+    --accent: #4fc3f7;
+    --accent-dim: #0d47a1;
+    --danger: #ef5350;
+    --warning: #ffa726;
+    --success: #66bb6a;
+    --border: #2a3a5c;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0.75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    z-index: 10;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  header h1 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .search-box {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    margin-left: auto;
+  }
+
+  .search-box input {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    font-size: 0.875rem;
+    width: 180px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-box input:focus {
+    border-color: var(--accent);
+    width: 240px;
+  }
+
+  .search-box input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .search-box button {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 0.5rem 0.75rem;
+    border-radius: 4px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .search-box button:hover {
+    background: #0288d1;
+  }
+
+  .search-box button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* KPI badges */
+  .kpi-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .kpi-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.2rem 0.6rem;
+    min-width: 80px;
+  }
+
+  .kpi-label {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  .kpi-value {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--accent);
+    line-height: 1.2;
+  }
+
+  .kpi-value.live { color: var(--danger); }
+  .kpi-value.planned { color: var(--warning); }
+
+  /* Filters */
+  .filters {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .filters select {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.3rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    outline: none;
+    cursor: pointer;
+    min-width: 130px;
+  }
+
+  .filters select:focus {
+    border-color: var(--accent);
+  }
+
+  .filters select option {
+    background: var(--surface);
+  }
+
+  /* Main area */
+  .main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* Map */
+  .map-container {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    height: 100%;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+  }
+
+  .map-legend {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem;
+    font-size: 0.75rem;
+    min-width: 140px;
+    z-index: 5;
+  }
+
+  .map-legend.collapsed {
+    display: none;
+  }
+
+  .legend-toggle {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.5rem;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  /* Show-legend links: hidden on desktop, shown on mobile */
+  .legend-show-mobile {
+    display: none;
+  }
+
+  .table-header .legend-show-mobile {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    padding: 0.2rem 0.5rem;
+    cursor: pointer;
+    margin-right: auto;
+  }
+
+  .map-legend h3 {
+    font-size: 0.8rem;
+    margin-bottom: 0.5rem;
+    color: var(--accent);
+    padding-right: 2rem;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-dot.live { background: var(--danger); }
+  .legend-dot.planned { background: var(--warning); }
+  .legend-dot.resolved { background: var(--text-muted); }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    bottom: 4rem;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--accent);
+    color: #000;
+    font-size: 0.8rem;
+    padding: 0.5rem 1rem;
+    border-radius: 20px;
+    z-index: 20;
+    opacity: 0;
+    transition: opacity 0.3s;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .toast.show {
+    opacity: 1;
+  }
+
+  /* Table panel */
+  .table-panel {
+    width: 420px;
+    min-width: 320px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .table-header {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .table-header h2 {
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .table-header .count {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: var(--surface-light);
+    padding: 0.15rem 0.5rem;
+    border-radius: 10px;
+  }
+
+  .table-scroll {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .table-scroll::-webkit-scrollbar { width: 6px; }
+  .table-scroll::-webkit-scrollbar-track { background: transparent; }
+  .table-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+
+  thead {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    z-index: 2;
+  }
+
+  th {
+    text-align: left;
+    padding: 0.5rem 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 0.4rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+
+  tr:hover td { background: var(--surface-light); }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .status-badge.live {
+    background: rgba(239, 83, 80, 0.2);
+    color: var(--danger);
+  }
+
+  .status-badge.planned {
+    background: rgba(255, 167, 38, 0.2);
+    color: var(--warning);
+  }
+
+  .status-badge.resolved {
+    background: rgba(136, 146, 166, 0.2);
+    color: var(--text-muted);
+  }
+
+  .dno-badge {
+    display: inline-block;
+    padding: 0.15rem 0.4rem;
+    border-radius: 3px;
+    font-size: 0.7rem;
+    background: var(--surface-light);
+    color: var(--text-muted);
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cust-count {
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .etr { color: var(--text-muted); font-size: 0.7rem; }
+  .postcode {
+    font-family: 'SF Mono', Monaco, 'Courier New', monospace;
+    font-size: 0.75rem;
+    color: var(--accent);
+  }
+
+  .empty-state {
+    padding: 2rem;
+    text-align: center;
+    color: var(--text-muted);
+  }
+
+  .empty-state .icon { font-size: 2rem; margin-bottom: 0.5rem; }
+  .empty-state p { font-size: 0.8rem; }
+
+  /* Map popup */
+  .maplibregl-popup-content {
+    background: var(--surface) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 6px !important;
+    padding: 0.75rem !important;
+    font-size: 0.8rem !important;
+    max-width: 250px !important;
+  }
+
+  .maplibregl-popup-tip {
+    border-top-color: var(--border) !important;
+  }
+
+  .popup-incident { margin-bottom: 0.4rem; }
+  .popup-incident:last-child { margin-bottom: 0; }
+  .popup-postcode { color: var(--accent); font-weight: 600; margin-bottom: 0.2rem; }
+  .popup-dno { font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.3rem; }
+
+  .popup-status {
+    display: inline-block;
+    padding: 0.1rem 0.3rem;
+    border-radius: 2px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    margin-bottom: 0.3rem;
+  }
+
+  .popup-status.live { background: rgba(239,83,80,0.2); color: var(--danger); }
+  .popup-status.planned { background: rgba(255,167,38,0.2); color: var(--warning); }
+
+  .popup-meta { font-size: 0.7rem; color: var(--text-muted); }
+  .popup-all-pcs { font-size: 0.65rem; color: var(--text-muted); margin-top: 0.25rem; }
+  .popup-source { font-size: 0.65rem; color: var(--text-muted); margin-top: 0.3rem; border-top: 1px solid var(--border); padding-top: 0.2rem; }
+
+  /* Detail modal */
+  .resize-handle {
+    width: 4px;
+    cursor: col-resize;
+    background: var(--border);
+    flex-shrink: 0;
+    margin: 0 2px;
+    position: relative;
+    z-index: 10;
+    transition: background 0.15s;
+  }
+
+  .resize-handle:hover,
+  .resize-handle.active {
+    background: var(--accent);
+  }
+
+  .resize-handle::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 2px;
+    height: 24px;
+    background: var(--text-muted);
+    border-radius: 1px;
+    opacity: 0.4;
+  }
+
+  .resize-handle:hover::after,
+  .resize-handle.active::after {
+    opacity: 0.8;
+    background: var(--accent);
+  }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+
+  .modal-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    width: 360px;
+    max-width: 90vw;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal h3 {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+
+  .modal-dno {
+    font-size: 0.75rem;
+    color: var(--accent);
+    margin-bottom: 1rem;
+  }
+
+  .modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.6rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .modal-field { font-size: 0.75rem; }
+  .modal-field .label { color: var(--text-muted); font-size: 0.65rem; text-transform: uppercase; display: block; margin-bottom: 0.1rem; }
+  .modal-field .value { font-weight: 500; }
+
+  .modal-postcodes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .modal-pc {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0.15rem 0.4rem;
+    font-size: 0.7rem;
+    font-family: 'SF Mono', Monaco, monospace;
+    color: var(--accent);
+  }
+
+  .modal-reason {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-style: italic;
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.5rem;
+    margin-bottom: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .modal-close {
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.4rem 0.8rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    float: right;
+  }
+
+  .modal-close:hover { background: var(--border); }
+
+  /* Loading */
+  .loading-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+  }
+
+  .loading-spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 768px) {
+    .table-panel {
+      width: 100%;
+      max-height: 40vh;
+      border-left: none;
+      border-top: 1px solid var(--border);
+    }
+    .main {
+      flex-direction: column;
+    }
+    .map-container {
+      height: 60vh;
+    }
+    .search-box { margin-left: 0; width: 100%; }
+    header { flex-wrap: wrap; }
+    header h1 { width: 100%; }
+    .kpi-row { width: 100%; justify-content: flex-start; }
+    .kpi-badge { flex: 1; }
+
+    /* Mobile legend toggle: hide button inside legend, show floating + table links */
+    .legend-toggle { display: none; }
+    .legend-show-mobile { display: inline-block; }
+    .map-container > .legend-show-mobile {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      z-index: 6;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+    }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚡ UK Power Cut Map</h1>
+
+  <div class="kpi-row">
+    <div class="kpi-badge">
+      <span class="kpi-label">Active Incidents</span>
+      <span class="kpi-value" id="kpi-total">0</span>
+    </div>
+    <div class="kpi-badge">
+      <span class="kpi-label">Live</span>
+      <span class="kpi-value live" id="kpi-live">0</span>
+    </div>
+    <div class="kpi-badge">
+      <span class="kpi-label">Planned</span>
+      <span class="kpi-value planned" id="kpi-planned">0</span>
+    </div>
+    <div class="kpi-badge">
+      <span class="kpi-label">Off Supply</span>
+      <span class="kpi-value" id="kpi-customers">0</span>
+    </div>
+  </div>
+
+  <div class="search-box">
+    <input type="text" id="postcodeInput" placeholder="Postcode, DNO or area (e.g. LS1 1AA, SSEN, Wales)" autocomplete="off">
+    <button id="searchBtn">Search</button>
+    <button id="clearBtn" style="background:transparent;color:var(--text-muted);border:1px solid var(--border);border-radius:4px;padding:0.5rem 0.5rem;cursor:pointer;font-size:0.8rem;">Clear</button>
+  </div>
+</header>
+
+<div class="main">
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="map-legend" id="mapLegend">
+      <button class="legend-toggle" id="legendHideBtn" aria-label="Hide legend">Hide</button>
+      <h3>Distribution Network Operators</h3>
+      <div id="legendDNOs"></div>
+    </div>
+    <button class="legend-show-mobile" id="legendShowBtn">Show legend</button>
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <div class="resize-handle" id="resizeHandle"></div>
+
+  <div class="table-panel">
+    <div class="table-header">
+      <h2>Incidents</h2>
+      <button class="legend-show-mobile" id="legendShowBtnTop">Show legend</button>
+      <span class="count" id="tableCount">0</span>
+    </div>
+    <div class="table-scroll" id="tableScroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Postcode</th>
+            <th>Status</th>
+            <th>DNO</th>
+            <th>Est. Restore</th>
+            <th>Cust.</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="5" class="empty-state">
+            <div class="icon">📡</div>
+            <p>Loading incidents...</p>
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay" style="display:none">
+  <div class="loading-spinner"></div>
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">✕ Close</button>
+    <h3 id="modalTitle">Incident Details</h3>
+    <div class="modal-dno" id="modalDno"></div>
+
+    <div class="modal-grid">
+      <div class="modal-field">
+        <span class="label">Status</span>
+        <span class="value" id="modalStatus"></span>
+      </div>
+      <div class="modal-field">
+        <span class="label">Customers</span>
+        <span class="value" id="modalCustomers"></span>
+      </div>
+      <div class="modal-field">
+        <span class="label">Reference</span>
+        <span class="value" id="modalRef"></span>
+      </div>
+      <div class="modal-field">
+        <span class="label">Source</span>
+        <span class="value" id="modalSource"></span>
+      </div>
+      <div class="modal-field" style="grid-column:1/-1;">
+        <span class="label">Location</span>
+        <span class="value" id="modalCoords"></span>
+      </div>
+      <div class="modal-field" style="grid-column:1/-1;">
+        <span class="label">Area / District</span>
+        <span class="value" id="modalArea"></span>
+      </div>
+    </div>
+
+    <div class="modal-field" style="margin-bottom:0.75rem;">
+      <span class="label">Affected Postcodes</span>
+      <div class="modal-postcodes" id="modalPostcodes"></div>
+    </div>
+
+    <div class="modal-field" style="margin-bottom:0.75rem;">
+      <span class="label">Estimated Restoration</span>
+      <span class="value" id="modalEtr"></span>
+    </div>
+
+    <div class="modal-field">
+      <span class="label">Message / Reason</span>
+      <div class="modal-reason" id="modalReason"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- State ---
+  let allIncidents = [];
+  let baseIncidents = [];
+  let map = null;
+  let popup = null;
+
+  // DNO colours
+  const DNO_COLORS = {
+    'National Grid (Western Power)': '#ffa726',
+    'SSEN (Scottish & Southern)': '#ab47bc',
+    'Northern Powergrid': '#42a5f5',
+    'UK Power Networks': '#ef5350',
+    'SP Energy Networks': '#26c6da',
+    'Electricity North West': '#9ccc65',
+    'Unknown': '#8892a6',
+  };
+
+  const DEFAULT_CENTER = [-3.0, 54.0];
+
+  // --- Init Map (delayed to ensure layout is settled) ---
+  function initMap() {
+    // Build legend from DNO colours
+    buildLegend();
+    wireLegendToggle();
+
+    // Load data immediately
+    loadIncidents();
+
+    requestAnimationFrame(() => {
+      map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://tiles.openfreemap.org/styles/liberty',
+        center: DEFAULT_CENTER,
+        zoom: 5.5,
+        attributionControl: false,
+      });
+
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+      map.addControl(new maplibregl.AttributionControl({ compact: false }));
+
+      map.on('load', () => {
+        // Add GeoJSON source for incidents (vector circle layer)
+        if (!map.getSource('incidents')) {
+          map.addSource('incidents', {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          });
+        }
+        if (!map.getLayer('incident-circles')) {
+          map.addLayer({
+            id: 'incident-circles',
+            type: 'circle',
+            source: 'incidents',
+            paint: {
+              'circle-radius': [
+                'interpolate', ['linear'], ['zoom'],
+                4, 5, 11, 8,
+              ],
+              'circle-color': ['get', 'color'],
+              'circle-stroke-width': 2,
+              'circle-stroke-color': '#ffffff',
+              'circle-opacity': 0.9,
+            },
+          });
+          // Live incidents get a pulsing-ish outer ring via a second layer
+          if (!map.getLayer('incident-circles-glow')) {
+            map.addLayer({
+              id: 'incident-circles-glow',
+              type: 'circle',
+              source: 'incidents',
+              filter: ['==', ['get', 'status'], 'Live'],
+              paint: {
+                'circle-radius': [
+                  'interpolate', ['linear'], ['zoom'],
+                  4, 9, 11, 14,
+                ],
+                'circle-color': ['get', 'color'],
+                'circle-opacity': 0.18,
+              },
+            });
+          }
+          map.on('click', 'incident-circles', (e) => {
+            const f = e.features[0];
+            showPopupFromFeature(f.properties, e.lngLat);
+          });
+          map.on('mouseenter', 'incident-circles', () => { map.getCanvas().style.cursor = 'pointer'; });
+          map.on('mouseleave', 'incident-circles', () => { map.getCanvas().style.cursor = ''; });
+        }
+        // Add DNO license-area boundaries (WGS84 geojson)
+        if (!map.getSource('dno-areas')) {
+          map.addSource('dno-areas', {
+            type: 'geojson',
+            data: '/dno-areas.geojson',
+          });
+          map.addLayer({
+            id: 'dno-areas-fill',
+            type: 'fill',
+            source: 'dno-areas',
+            paint: {
+              'fill-color': [
+                'match', ['get', 'DNO_Full'],
+                'UK Power Networks', '#ef5350',
+                'National Grid Electricity Distribution', '#ffa726',
+                'Northern Powergrid', '#42a5f5',
+                'SP Energy Networks', '#26c6da',
+                'Electricity North West', '#9ccc65',
+                'Scottish and Southern Electricity Networks', '#ab47bc',
+                '#8892a6',
+              ],
+              'fill-opacity': 0.06,
+            },
+          });
+          map.addLayer({
+            id: 'dno-areas-line',
+            type: 'line',
+            source: 'dno-areas',
+            paint: {
+              'line-color': [
+                'match', ['get', 'DNO_Full'],
+                'UK Power Networks', '#ef5350',
+                'National Grid Electricity Distribution', '#ffa726',
+                'Northern Powergrid', '#42a5f5',
+                'SP Energy Networks', '#26c6da',
+                'Electricity North West', '#9ccc65',
+                'Scottish and Southern Electricity Networks', '#ab47bc',
+                '#8892a6',
+              ],
+              'line-width': 1.5,
+              'line-opacity': 0.5,
+            },
+          });
+        }
+        // Render now that map is ready (handles late data)
+        renderMap();
+      });
+    });
+  }
+
+  function buildLegend() {
+    const el = document.getElementById('legendDNOs');
+    if (!el) return;
+    el.innerHTML = Object.entries(DNO_COLORS).map(([name, color]) =>
+      `<div class="legend-row legend-dno" data-dno="${name}" style="cursor:pointer;"><span class="legend-dot" style="background:${color};"></span><span>${name}</span></div>`
+    ).join('');
+    el.querySelectorAll('.legend-dno').forEach(row => {
+      row.addEventListener('click', () => {
+        const dno = row.getAttribute('data-dno');
+        if (activeDNOFilter === dno) {
+          activeDNOFilter = null;
+          el.querySelectorAll('.legend-dno').forEach(r => r.style.opacity = '1');
+        } else {
+          activeDNOFilter = dno;
+          el.querySelectorAll('.legend-dno').forEach(r => r.style.opacity = (r.getAttribute('data-dno') === dno ? '1' : '0.35'));
+        }
+        applyFilter();
+      });
+    });
+  }
+
+  function toggleLegend(show) {
+    const legend = document.getElementById('mapLegend');
+    if (!legend) return;
+    if (show === undefined) show = legend.classList.contains('collapsed');
+    legend.classList.toggle('collapsed', !show);
+  }
+
+  function wireLegendToggle() {
+    const hide = document.getElementById('legendHideBtn');
+    const show = document.getElementById('legendShowBtn');
+    const showTop = document.getElementById('legendShowBtnTop');
+    if (hide) hide.addEventListener('click', () => toggleLegend(false));
+    if (show) show.addEventListener('click', () => toggleLegend(true));
+    if (showTop) showTop.addEventListener('click', () => toggleLegend(true));
+  }
+
+
+  let activeDNOFilter = null;
+  let activeTextFilter = '';
+
+  function applyFilter() {
+    let list = baseIncidents;
+    if (activeDNOFilter) {
+      list = list.filter(i => i.dno === activeDNOFilter);
+    }
+    if (activeTextFilter) {
+      const ql = activeTextFilter.toLowerCase();
+      list = list.filter(i => {
+        const hay = [i.dno, i.source, i.area, i.postcode, i.allPostcodes, i.message, i.reference].filter(Boolean).join(' ').toLowerCase();
+        return hay.includes(ql);
+      });
+    }
+    allIncidents = list;
+    renderAll();
+    document.getElementById('tableCount').textContent = list.length;
+  }
+
+  // --- Load incidents from API ---
+  async function loadIncidents() {
+    showLoading(true);
+    try {
+      const res = await fetch('/api/incidents');
+      if (!res.ok) throw new Error('Failed to load');
+      const data = await res.json();
+      baseIncidents = data.incidents || [];
+      applyFilter();
+    } catch (err) {
+      console.error('Load failed:', err);
+      document.getElementById('tableBody').innerHTML =
+        '<tr><td colspan="5" class="empty-state"><div class="icon">⚠️</div><p>Failed to load. Retrying...</p></td></tr>';
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  // --- Render everything ---
+  function renderAll() {
+    renderMap();
+    renderTable();
+    updateKPIs();
+  }
+
+  // --- KPI stats ---
+  function updateKPIs() {
+    const total = allIncidents.length;
+    const live = allIncidents.filter(i => i.status === 'Live').length;
+    const planned = allIncidents.filter(i => i.status === 'Planned' || i.status === 'Planned Maintenance').length;
+    const customers = allIncidents.reduce((s, i) => s + (i.customersAffected || 0), 0);
+
+    document.getElementById('kpi-total').textContent = total;
+    document.getElementById('kpi-live').textContent = live;
+    document.getElementById('kpi-planned').textContent = planned;
+    document.getElementById('kpi-customers').textContent = customers.toLocaleString();
+  }
+
+  // --- Map markers (GeoJSON circle layer, uniform size) ---
+  function renderMap() {
+    if (!map || !map.getSource('incidents')) return;  // map not ready
+
+    const withCoords = allIncidents.filter(i => i.lon != null && i.lat != null);
+    if (withCoords.length === 0) return;
+
+    const features = withCoords.map(inc => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [inc.lon, inc.lat] },
+      properties: {
+        color: DNO_COLORS[inc.dno] || DNO_COLORS['Unknown'],
+        status: inc.status || 'Unknown',
+        postcode: inc.postcode || 'No postcode',
+        dno: inc.dno,
+        reference: inc.reference || '',
+        estRestoration: inc.estRestoration ? formatDate(inc.estRestoration) : 'Unknown',
+        customers: inc.customersAffected || 'Unknown',
+        message: inc.message || '',
+        allPostcodes: inc.allPostcodes || '',
+        source: inc.source,
+      },
+    }));
+
+    map.getSource('incidents').setData({ type: 'FeatureCollection', features });
+
+    const lons = withCoords.map(i => i.lon);
+    const lats = withCoords.map(i => i.lat);
+    const bounds = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+    if (withCoords.length > 1) {
+      map.fitBounds(bounds, { padding: 60, maxZoom: 10, duration: 1000 });
+    } else if (withCoords.length === 1) {
+      map.flyTo({ center: [withCoords[0].lon, withCoords[0].lat], zoom: 10, duration: 1000 });
+    }
+  }
+
+  function showPopupFromFeature(props, lngLat) {
+    if (popup) popup.remove();
+    const statusClass = props.status === 'Live' ? 'live' : (props.status === 'Planned' || props.status === 'Resolved' ? 'planned' : '');
+    const content = `
+      <div class="popup-incident">
+        <div class="popup-postcode">${props.postcode}</div>
+        <div class="popup-dno">${props.dno}</div>
+        <span class="popup-status ${statusClass}">${statusLabel(props.status)}</span>
+        <div class="popup-meta">Est. restore: ${props.estRestoration}</div>
+        <div class="popup-meta">Customers affected: ${props.customers}</div>
+        ${props.message ? `<div class="popup-meta" style="margin-top:0.3rem;max-width:200px;">${props.message}</div>` : ''}
+        ${props.allPostcodes ? `<div class="popup-all-pcs">All postcodes: ${props.allPostcodes}</div>` : ''}
+        <div class="popup-source">Source: ${props.source} ${props.reference ? '| Ref: ' + props.reference : ''}</div>
+      </div>`;
+    popup = new maplibregl.Popup({ offset: 25, closeButton: true, maxWidth: '250px' })
+      .setLngLat([lngLat.lng, lngLat.lat])
+      .setHTML(content)
+      .addTo(map);
+  }
+
+  // --- Table ---
+  function renderTable() {
+    const tbody = document.getElementById('tableBody');
+
+    if (allIncidents.length === 0) {
+      tbody.innerHTML = `
+        <tr><td colspan="5" class="empty-state">
+          <div class="icon">📭</div>
+          <p>No active incidents found</p>
+        </td></tr>`;
+      return;
+    }
+
+    const sorted = [...allIncidents].sort((a, b) => {
+      if (a.status === 'Live' && b.status !== 'Live') return -1;
+      if (a.status !== 'Live' && b.status === 'Live') return 1;
+      return (b.customersAffected || 0) - (a.customersAffected || 0);
+    });
+
+    tbody.innerHTML = sorted.map(inc => {
+      const statusClass = inc.status === 'Live' ? 'live' : (inc.status === 'Planned' || inc.status === 'Resolved' ? 'planned' : '');
+      const estRestore = inc.estRestoration ? formatDate(inc.estRestoration) : '—';
+      const customers = inc.customersAffected > 0 ? inc.customersAffected : '—';
+
+      return `<tr onclick="openModal('${inc.reference || inc.postcode}')" style="cursor:pointer;">
+        <td><span class="postcode">${inc.postcode || '—'}</span></td>
+        <td><span class="status-badge ${statusClass}">${inc.status || 'Unknown'}</span></td>
+        <td><span class="dno-badge" title="${inc.dno}">${inc.dno}</span></td>
+        <td class="etr">${estRestore}</td>
+        <td><span class="cust-count">${customers}</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // --- Utilities ---
+  function showLoading(show) {
+    document.getElementById('loadingOverlay').style.display = show ? 'flex' : 'none';
+  }
+
+  function formatDate(dateStr) {
+    if (!dateStr || dateStr === '1900-01-01 00:00:00' || dateStr === 'Invalid Date') return 'Unknown';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return dateStr;
+    }
+  }
+
+  // Display label for status (internal value kept in data)
+  function statusLabel(status) {
+    if (status === 'Live') return 'Unplanned';
+    if (status === 'Planned') return 'Planned';
+    if (status === 'Resolved') return 'Restored';
+    return status || 'Unknown';
+  }
+
+  // --- Toast ---
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+  }
+
+  // --- Search (postcode OR DNO name / area / location) ---
+  const POSTCODE_RE = /^[A-Z]{1,2}\d{1,2}[A-Z]?\d[A-Z]{2}$/;
+
+  async function runSearch(raw) {
+    const q = raw.trim();
+    if (!q) return;
+    const normalized = q.toUpperCase().replace(/\s/g, '');
+    // Postcode path
+    if (POSTCODE_RE.test(normalized)) {
+      return searchPostcode(q);
+    }
+    // Free-text: filter locally by DNO / area / postcode / message
+    freeTextSearch(q);
+  }
+
+  function freeTextSearch(q) {
+    activeTextFilter = q;
+    applyFilter();
+    const matched = allIncidents;
+    if (matched.length) {
+      const withCoord = matched.find(i => i.lon != null && i.lat != null);
+      if (withCoord) {
+        map.flyTo({ center: [withCoord.lon, withCoord.lat], zoom: 8, duration: 1200 });
+        showToast(`Found ${matched.length} incident(s) matching "${q}"`);
+      } else {
+        showToast(`Found ${matched.length} incident(s) matching "${q}" (no coordinates)`);
+      }
+    } else {
+      showToast(`No incidents match "${q}"`);
+    }
+  }
+
+  async function searchPostcode(postcode) {
+    const normalized = postcode.toUpperCase().replace(/\s/g, '');
+    if (!POSTCODE_RE.test(normalized)) {
+      // Treat as free text instead of erroring
+      return freeTextSearch(postcode);
+    }
+
+    showLoading(true);
+    try {
+      // Geocode via api.postcodes.io
+      const geo = await geocodeUKPostcode(normalized);
+
+      // Fetch incidents via our API (radius search on postcode)
+      const res = await fetch(`/api/postcode?postcode=${encodeURIComponent(postcode)}`);
+      if (!res.ok) throw new Error('Search failed');
+      const data = await res.json();
+
+      // Switch to a postcode-scoped set: replace base with the API result
+      baseIncidents = data.incidents || [];
+      activeTextFilter = '';
+      activeDNOFilter = null;
+      applyFilter();
+
+      // Fly to postcode location
+      if (geo) {
+        showSearchMarker(geo.lon, geo.lat, normalized);
+        map.flyTo({ center: [geo.lon, geo.lat], zoom: 10, duration: 1200 });
+        showToast(`Found ${geo.district || geo.outcode} (${geo.lat.toFixed(3)}, ${geo.lon.toFixed(3)})`);
+      } else if (data.searchLocation) {
+        showSearchMarker(data.searchLocation.lon, data.searchLocation.lat, normalized);
+        map.flyTo({ center: [data.searchLocation.lon, data.searchLocation.lat], zoom: 10, duration: 1000 });
+      }
+
+      if (allIncidents.length === 0) {
+        map.flyTo({ center: [data.searchLocation?.lon || DEFAULT_CENTER[0], data.searchLocation?.lat || DEFAULT_CENTER[1]], zoom: 10, duration: 1000 });
+      }
+
+      document.getElementById('tableCount').textContent = allIncidents.length;
+    } catch (err) {
+      console.error('Search failed:', err);
+      alert('Search failed. Please try again.');
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  async function geocodeUKPostcode(postcode) {
+    try {
+      const res = await fetch(`https://api.postcodes.io/postcodes/${postcode}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data.status === 200 && data.result) {
+        return {
+          lat: data.result.latitude,
+          lon: data.result.longitude,
+          outcode: data.result.outcode,
+          district: data.result.admin_district,
+          nhs_ha: data.result.nhs_ha,
+          country: data.result.country,
+        };
+      }
+    } catch (err) {
+      console.warn('Postcode geocode error:', err.message);
+    }
+    return null;
+  }
+
+  function showSearchMarker(lon, lat, postcode) {
+    const old = document.querySelector('.search-marker');
+    if (old) old.remove();
+
+    const el = document.createElement('div');
+    el.className = 'search-marker';
+    el.style.cssText = `
+      width: 20px;
+      height: 20px;
+      background: #fff;
+      border: 3px solid var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      animation: pulse 1.5s ease-out;
+    `;
+
+    const label = document.createElement('div');
+    label.className = 'search-marker-label';
+    label.textContent = postcode;
+    label.style.cssText = `
+      position: absolute;
+      top: -22px;
+      left: -10px;
+      white-space: nowrap;
+      background: var(--accent);
+      color: #000;
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 3px;
+    `;
+    el.appendChild(label);
+
+    const marker = new maplibregl.Marker({ element: el })
+      .setLngLat([lon, lat])
+      .addTo(map);
+  }
+
+  // --- Detail modal ---
+  function openModal(id) {
+    const inc = allIncidents.find(i => i.reference === id || i.postcode === id);
+    if (!inc) return;
+
+    document.getElementById('modalTitle').textContent = `Incident ${inc.reference || inc.postcode}`;
+    document.getElementById('modalDno').textContent = inc.dno;
+    document.getElementById('modalStatus').textContent = statusLabel(inc.status);
+    document.getElementById('modalCustomers').textContent = (inc.customersAffected || 0) + ' properties';
+    document.getElementById('modalRef').textContent = inc.reference || '—';
+    document.getElementById('modalSource').textContent = inc.source || '—';
+    document.getElementById('modalCoords').textContent = (inc.lon != null && inc.lat != null)
+      ? `${inc.lat.toFixed(4)}, ${inc.lon.toFixed(4)}`
+      : 'No coordinates';
+    document.getElementById('modalArea').textContent = inc.area || '—';
+    document.getElementById('modalEtr').textContent = inc.estRestoration ? formatDate(inc.estRestoration) : 'Unknown';
+    document.getElementById('modalReason').textContent = inc.message || 'No details available';
+
+    const pcContainer = document.getElementById('modalPostcodes');
+    pcContainer.innerHTML = '';
+    const pcs = inc.allPostcodes ? inc.allPostcodes.split(',').map(s => s.trim()).filter(Boolean)
+      : (inc.postcode ? [inc.postcode] : []);
+    if (pcs.length) {
+      pcs.forEach(pc => {
+        const badge = document.createElement('span');
+        badge.className = 'modal-pc';
+        badge.textContent = pc;
+        pcContainer.appendChild(badge);
+      });
+    } else {
+      pcContainer.innerHTML = '<span style="color:var(--text-muted);font-size:0.7rem;">None listed</span>';
+    }
+
+    document.getElementById('modalOverlay').classList.add('show');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('show');
+  }
+
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  document.getElementById('modalOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'modalOverlay') closeModal();
+  });
+
+  // --- Resize table panel ---
+  const resizeHandle = document.getElementById('resizeHandle');
+  const tablePanel = document.querySelector('.table-panel');
+  let isResizing = false;
+  let startX = 0;
+  let startWidth = 0;
+
+  resizeHandle.addEventListener('mousedown', (e) => {
+    isResizing = true;
+    startX = e.clientX;
+    startWidth = tablePanel.getBoundingClientRect().width;
+    resizeHandle.classList.add('active');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isResizing) return;
+    const dx = e.clientX - startX;
+    const newWidth = Math.max(250, Math.min(600, startWidth - dx));
+    tablePanel.style.width = newWidth + 'px';
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!isResizing) return;
+    isResizing = false;
+    resizeHandle.classList.remove('active');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+
+  // --- Event listeners ---
+  document.getElementById('searchBtn').addEventListener('click', () => {
+    const input = document.getElementById('postcodeInput');
+    if (input.value.trim()) {
+      runSearch(input.value.trim());
+    }
+  });
+
+  document.getElementById('postcodeInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      document.getElementById('searchBtn').click();
+    }
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    document.getElementById('postcodeInput').value = '';
+    activeTextFilter = '';
+    activeDNOFilter = null;
+    document.querySelectorAll('#legendDNOs .legend-dno').forEach(r => r.style.opacity = '1');
+    loadIncidents();
+  });
+
+  // Refresh every 60 seconds (preserve active filters)
+  setInterval(() => {
+    if (!document.getElementById('postcodeInput').value) {
+      fetch('/api/incidents').then(r => r.json()).then(d => {
+        baseIncidents = d.incidents || [];
+        applyFilter();
+      }).catch(() => {});
+    }
+  }, 60000);
+
+  // --- Init ---
+  initMap();
+</script>
+</body>
+</html>
