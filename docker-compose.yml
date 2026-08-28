@@ -1,12 +1,15 @@
 services:
   dno-map:
-    build: .
     image: jimdhope/dno-map:latest
     container_name: dno-map
     ports:
       - "3000:3000"
-    env_file:
-      - .env
+    environment:
+      - NG_JWT=${NG_JWT:-}
+      - SPEN_API_KEY=${SPEN_API_KEY:-}
+      - UKPN_API_KEY=${UKPN_API_KEY:-}
+      - ENWL_API_KEY=${ENWL_API_KEY:-}
+      - NPG_API_KEY=${NPG_API_KEY:-}
     restart: unless-stopped
     mem_limit: 1g
     cpus: 2.0
