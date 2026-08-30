@@ -2,6 +2,9 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 
+// Build/version stamp — bump on each release so running version is verifiable
+const VERSION = '2026-08-30-roadtown';
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -207,7 +210,7 @@ app.get('/api/regions', (req, res) => {
 });
 
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', uptime: process.uptime(), cacheSize: cache.incidents.length, lastFetch: cache.lastFetch });
+  res.json({ status: 'ok', version: VERSION, uptime: process.uptime(), cacheSize: cache.incidents.length, lastFetch: cache.lastFetch });
 });
 
 const server = app.listen(PORT, () => {

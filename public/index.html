@@ -264,6 +264,17 @@
   .legend-dot.planned { background: var(--warning); }
   .legend-dot.resolved { background: var(--text-muted); }
 
+  .version-label {
+    position: absolute;
+    bottom: 0.4rem;
+    left: 0.6rem;
+    font-size: 0.6rem;
+    color: var(--text-muted);
+    opacity: 0.6;
+    z-index: 5;
+    pointer-events: none;
+  }
+
   /* Toast */
   .toast {
     position: absolute;
@@ -695,6 +706,7 @@
     </div>
     <button class="legend-show-mobile" id="legendShowBtn">Show legend</button>
     <div class="toast" id="toast"></div>
+    <div class="version-label" id="versionLabel"></div>
   </div>
 
   <div class="resize-handle" id="resizeHandle"></div>
@@ -813,6 +825,11 @@
 
     // Load data immediately
     loadIncidents();
+
+    // Show running build version
+    fetch('/health').then(r => r.json()).then(d => {
+      if (d.version) document.getElementById('versionLabel').textContent = 'v' + d.version;
+    }).catch(() => {});
 
     requestAnimationFrame(() => {
       map = new maplibregl.Map({
