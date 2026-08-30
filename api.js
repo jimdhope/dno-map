@@ -23,6 +23,7 @@ let cache = {
   incidents: [],
   lastFetch: null,
   postcodeResults: {},
+  prevGeo: [],
 };
 
 // --- DNO area mapping ---
@@ -238,6 +239,17 @@ async function fetchAndCache() {
     const all = [...ng, ...ssen, ...ukpn, ...spen, ...enwl, ...npg];
     cache.incidents = dedupe(all);
 
+    // Carry forward road/town from previous cache (avoid re-geocoding every cycle)
+    const prevGeo = new Map(cache.prevGeo || []);
+    for (const i of all) {
+      const key = `${i.source}|${i.reference || i.postcode || ''}`;
+      const g = prevGeo.get(key);
+      if (g && (g.road || g.town)) {
+        if (!i.road) i.road = g.road;
+        if (!i.town) i.town = g.town;
+      }
+    }
+
     // Reverse-geocode incidents with coords but no postcode
     const needsPc = all.filter(i => i.lat && i.lon && !i.postcode);
     if (needsPc.length) {
@@ -250,7 +262,18 @@ async function fetchAndCache() {
       }
     }
 
+    // Enrich road + town/city for any incident with coords but no road yet
+    const needsRoad = all.filter(i => i.lat && i.lon && !i.road);
+    if (needsRoad.length) {
+      console.log(`[Scheduler] Enriching road/town for ${needsRoad.length} incidents`);
+      await enrichRoadTown(needsRoad);
+    }
+
     cache.incidents = dedupe(all);
+    // Persist road/town for carry-forward next cycle
+    cache.prevGeo = all
+      .filter(i => i.lat && i.lon)
+      .map(i => [`${i.source}|${i.reference || i.postcode || ''}`, { road: i.road || '', town: i.town || '' }]);
     cache.lastFetch = Date.now();
     console.log(`[Scheduler] Cached ${cache.incidents.length}` +
       ` (NG:${ng.length} SSEN:${ssen.length} UKPN:${ukpn.length} SPEN:${spen.length} ENWL:${enwl.length} NPG:${npg.length})`);
@@ -258,7 +281,7 @@ async function fetchAndCache() {
 }
 
 // Reverse-geocode: WGS84 lat/lon → nearest UK postcode via findthatpostcode.uk
-// Simple endpoint: GET /points/{lat},{lon}.json  →  relationships.nearest_postcode.data.id
+// findthatpostcode shape: relationships.nearest_postcode.data.id
 async function reverseGeocodeBatch(items) {
   const results = [];
   for (const item of items) {
@@ -266,14 +289,33 @@ async function reverseGeocodeBatch(items) {
     try {
       const url = 'https://findthatpostcode.uk/points/' + item.lat + ',' + item.lon + '.json';
       const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
-      if (!r.ok) { results.push(item); continue; }
-      const d = await r.json();
-      const pc = d?.data?.relationships?.nearest_postcode?.data?.id;
-      if (pc) item.postcode = pc;
+      if (r.ok) {
+        const d = await r.json();
+        const pc = d?.data?.relationships?.nearest_postcode?.data?.id;
+        if (pc) item.postcode = pc;
+      }
     } catch (e) { /* keep original */ }
     results.push(item);
   }
   return results;
+}
+
+// Street-level reverse geocode via OSM Nominatim → road + town/city
+// Spaced ~1.1s between calls to respect Nominatim usage policy.
+async function enrichRoadTown(items) {
+  for (let k = 0; k < items.length; k++) {
+    const item = items[k];
+    if (k > 0) await new Promise(r => setTimeout(r, 1100));
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${item.lat}&lon=${item.lon}&zoom=18`;
+      const r = await fetch(url, { headers: { 'User-Agent': 'dno-map/1.0 (power-cut dashboard)' }, signal: AbortSignal.timeout(10000) });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const a = d?.address || {};
+      item.road = a.road || a.pedestrian || a.footway || '';
+      item.town = a.city || a.town || a.village || a.suburb || a.county || '';
+    } catch (e) { /* leave blank */ }
+  }
 }
 
 // --- National Grid (Western Power) — direct tabular API + CKAN CSV with JWT ---

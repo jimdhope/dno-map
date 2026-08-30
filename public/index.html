@@ -440,6 +440,8 @@
   .popup-incident { margin-bottom: 0.4rem; }
   .popup-incident:last-child { margin-bottom: 0; }
   .popup-postcode { color: var(--accent); font-weight: 600; margin-bottom: 0.2rem; }
+  .popup-road { font-size: 0.85rem; font-weight: 600; }
+  .popup-town { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.2rem; }
   .popup-dno { font-size: 0.7rem; color: var(--text-muted); margin-bottom: 0.3rem; }
 
   .popup-status {
@@ -760,6 +762,10 @@
         <span class="label">Area / District</span>
         <span class="value" id="modalArea"></span>
       </div>
+      <div class="modal-field" style="grid-column:1/-1;">
+        <span class="label">Road / Town</span>
+        <span class="value" id="modalRoadTown"></span>
+      </div>
     </div>
 
     <div class="modal-field" style="margin-bottom:0.75rem;">
@@ -1055,6 +1061,8 @@
     const statusClass = props.status === 'Live' ? 'live' : (props.status === 'Planned' || props.status === 'Resolved' ? 'planned' : '');
     const content = `
       <div class="popup-incident">
+        ${props.road ? `<div class="popup-road">${props.road}</div>` : ''}
+        ${props.town ? `<div class="popup-town">${props.town}</div>` : ''}
         <div class="popup-postcode">${props.postcode}</div>
         <div class="popup-dno">${props.dno}</div>
         <span class="popup-status ${statusClass}">${statusLabel(props.status)}</span>
@@ -1291,6 +1299,8 @@
       ? `${inc.lat.toFixed(4)}, ${inc.lon.toFixed(4)}`
       : 'No coordinates';
     document.getElementById('modalArea').textContent = inc.area || '—';
+    const roadTown = [inc.road, inc.town].filter(Boolean).join(', ');
+    document.getElementById('modalRoadTown').textContent = roadTown || '—';
     document.getElementById('modalEtr').textContent = inc.estRestoration ? formatDate(inc.estRestoration) : 'Unknown';
     document.getElementById('modalReason').textContent = inc.message || 'No details available';
 
