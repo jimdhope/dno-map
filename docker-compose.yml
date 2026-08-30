@@ -2,6 +2,7 @@ services:
   dno-map:
     image: jimdhope/dno-map:latest
     container_name: dno-map
+    pull_policy: always
     ports:
       - "3000:3000"
     environment:
