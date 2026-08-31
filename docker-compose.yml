@@ -5,12 +5,6 @@ services:
     pull_policy: always
     ports:
       - "3000:3000"
-    environment:
-      - NG_JWT=${NG_JWT:-}
-      - SPEN_API_KEY=${SPEN_API_KEY:-}
-      - UKPN_API_KEY=${UKPN_API_KEY:-}
-      - ENWL_API_KEY=${ENWL_API_KEY:-}
-      - NPG_API_KEY=${NPG_API_KEY:-}
     restart: unless-stopped
     mem_limit: 1g
     cpus: 2.0

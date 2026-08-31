@@ -1,7 +1,7 @@
 {
   "name": "uk-power-cut-map",
   "version": "1.0.0",
-  "description": "Aggregated UK power cut map with postcode search, using OpenFreeMap tiles and Playwright scraping",
+  "description": "Aggregated UK power cut map with postcode search, using OpenFreeMap tiles. Backed by an n8n unified incidents feed.",
   "main": "api.js",
   "scripts": {
     "start": "node api.js"
@@ -9,7 +9,6 @@
   "dependencies": {
     "cors": "^2.8.5",
     "express": "^4.21.0",
-    "playwright": "^1.49.0",
     "proj4": "^2.21.0"
   }
 }
